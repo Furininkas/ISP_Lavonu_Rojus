@@ -358,6 +358,9 @@ namespace LavonuRojus.Migrations
                     b.Property<string>("ImonesKodas")
                         .HasColumnType("text");
 
+                    b.Property<int?>("NaudotojasId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Pavadinimas")
                         .IsRequired()
                         .HasColumnType("text");
@@ -366,6 +369,8 @@ namespace LavonuRojus.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("NaudotojasId");
 
                     b.ToTable("Tiekejai");
                 });
@@ -538,6 +543,15 @@ namespace LavonuRojus.Migrations
                         .IsRequired();
 
                     b.Navigation("Uzsakymas");
+                });
+
+            modelBuilder.Entity("LavonuRojus.Models.Tiekejas", b =>
+                {
+                    b.HasOne("LavonuRojus.Models.Naudotojas", "Naudotojas")
+                        .WithMany()
+                        .HasForeignKey("NaudotojasId");
+
+                    b.Navigation("Naudotojas");
                 });
 
             modelBuilder.Entity("LavonuRojus.Models.Uzsakymas", b =>

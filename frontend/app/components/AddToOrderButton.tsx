@@ -1,11 +1,20 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import type { CatalogItem } from '../lib/catalog-data';
-import { useCart } from './CartState';
+import { useState } from 'react';
+import { useAuth } from './AuthState';
+import { useCart, type CartItem } from './CartState';
 
-export function AddToOrderButton({ item }: { item: CatalogItem }) {
+/** Shown to visitors and clients only – staff and suppliers do not place orders. */
+export function AddToOrderButton({ item, max }: { item: Omit<CartItem, 'key' | 'kiekis'>; max?: number }) {
   const { addItem } = useCart();
+  const { user } = useAuth();
   const router = useRouter();
-  return <button className="button button-primary" onClick={() => { addItem(item); router.push('/krepselis'); }}>Pridėti į užsakymą <span>→</span></button>;
+  const [kiekis, setKiekis] = useState(1);
+  if (user && user.tipas !== 'Klientas') return null;
+  if (max !== undefined && max <= 0) return <p className="stock-out">Šiuo metu prekės nėra sandėlyje.</p>;
+  return <div className="form-actions">
+    {item.kind === 'preke' && <label className="hint">Kiekis <input className="qty-input" type="number" min={1} max={max} value={kiekis} onChange={e => setKiekis(Math.max(1, Number(e.target.value) || 1))} /></label>}
+    <button className="button button-primary" type="button" onClick={() => { addItem(item, kiekis); router.push('/krepselis'); }}>Pridėti į užsakymą <span>→</span></button>
+  </div>;
 }

@@ -21,3 +21,6 @@ next-env.d.ts
 .DS_Store
 Thumbs.db
 tmp
+
+# runtime data (reminder e-mails written to disk)
+backend/App_Data/

@@ -1,0 +1,65 @@
+/* Styles added when the screens were connected to the backend (selects, tables, badges, map, print). */
+.loading-note { padding: 40px 0; color: #6b6474; font-size: 14px; }
+.link-button { background: none; border: 0; cursor: pointer; font: inherit; color: inherit; padding: 0; }
+.app-bar a.active { color: var(--mint); text-decoration: underline; text-underline-offset: 6px; }
+
+.screen-form select, .batch-form select, .inline-form select, .inline-form input {
+  width: 100%; border: 1px solid var(--line); background: white; padding: 12px; font: 14px 'DM Sans', sans-serif;
+}
+.screen-form input[type="checkbox"], .screen-form input[type="radio"] { width: auto; }
+.screen-form form h2, .order-summary h2, .dashboard-page > h2 { font-size: 24px; margin: 10px 0 0; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px; }
+.form-grid .full { grid-column: 1 / -1; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.form-actions .button { border: 0; cursor: pointer; }
+.button[disabled] { opacity: .55; cursor: not-allowed; }
+.button-danger { background: #9f2935; color: white; }
+.hint { margin: 0; color: #6b6474; font-size: 12px; font-weight: 400; }
+.notice { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--line); background: #fffdf7; font-size: 14px; }
+.notice-ok { border-color: var(--mint); }
+
+.status-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; background: #ece7dc; color: var(--ink); }
+.status-naujas { background: #e6eef9; color: #234a85; }
+.status-patvirtintas { background: #e3f3ec; color: #1f6b4d; }
+.status-apmoketas { background: #dff1e6; color: #145c33; }
+.status-atsauktas { background: #f6e3e5; color: #8a2632; }
+
+.data-table { width: 100%; border-collapse: collapse; background: #fffdf7; border: 1px solid var(--line); font-size: 14px; }
+.data-table th, .data-table td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.data-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #6b6474; }
+.data-table td.num, .data-table th.num { text-align: right; white-space: nowrap; }
+.data-table input, .data-table select { padding: 8px; border: 1px solid var(--line); font: 13px 'DM Sans', sans-serif; max-width: 100%; }
+.data-table button { cursor: pointer; }
+.table-wrap { overflow-x: auto; }
+.table-foot td { font-weight: 700; }
+
+.filter-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 0 0 24px; }
+.filter-bar label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
+.filter-bar input, .filter-bar select { border: 1px solid var(--line); background: white; padding: 10px 12px; font: 14px 'DM Sans', sans-serif; min-width: 180px; }
+.filter-bar .button { border: 0; cursor: pointer; }
+
+.catalog-card img, .detail-photo { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #ece7dc; display: block; margin-bottom: 14px; }
+.photo-placeholder { width: 100%; aspect-ratio: 4 / 3; background: linear-gradient(135deg, #ece7dc, #f7f3eb); display: grid; place-items: center; color: #a39a88; font-size: 28px; margin-bottom: 14px; }
+.stock-out { color: #9f2935; font-weight: 700; }
+.qty-input { width: 72px; }
+
+.route-map { width: 100%; height: 380px; border: 1px solid var(--line); margin-top: 18px; z-index: 0; }
+.route-legs { margin-top: 14px; display: grid; gap: 6px; font-size: 14px; }
+
+.invoice { background: white; border: 1px solid var(--line); padding: 36px; font-size: 14px; }
+.invoice h2 { margin: 0 0 4px; font-size: 30px; }
+.invoice-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 24px 0; }
+.invoice-parties p { margin: 2px 0; }
+
+.user-row-blocked { opacity: .55; }
+
+@media (max-width: 720px) {
+  .form-grid, .invoice-parties { grid-template-columns: 1fr; }
+}
+
+@media print {
+  .site-header, .app-bar, .site-footer, .no-print, .back-link { display: none !important; }
+  .app-main { padding: 0 !important; }
+  .invoice { border: 0; padding: 0; }
+  body { background: white; }
+}
