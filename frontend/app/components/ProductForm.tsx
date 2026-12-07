@@ -3,10 +3,12 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { api, errorText, useLoad } from '../lib/api';
 import type { Preke, Tiekejas } from '../lib/types';
-import { ErrorNote, SuccessPanel } from './ui';
+import { ErrorNote, SuccessPanel, suPranesimu } from './ui';
+import { useRouter } from 'next/navigation';
 
 /** Shared form for Sukurti prekę / Redaguoti prekę (employee only). */
 export function ProductForm({ preke }: { preke?: Preke }) {
+  const router = useRouter();
   const { data: tiekejai } = useLoad<Tiekejas[]>('/tiekejai');
   const { data: kategorijos } = useLoad<string[]>('/prekes/kategorijos');
   const [f, setF] = useState({
@@ -32,7 +34,7 @@ export function ProductForm({ preke }: { preke?: Preke }) {
         form.append('failas', failas);
         await api(`/prekes/${id}/nuotrauka`, { form });
       }
-      setSavedId(id);
+      router.push(suPranesimu(`/prekes/${id}`, preke ? 'Prekės duomenys atnaujinti.' : 'Prekė sukurta.'));
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
   };

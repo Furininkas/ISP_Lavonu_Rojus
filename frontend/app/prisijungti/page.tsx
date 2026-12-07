@@ -5,7 +5,7 @@ import { FormEvent, useState } from 'react';
 import { useAuth } from '../components/AuthState';
 import { SiteFooter } from '../components/SiteFooter';
 import { SiteHeader } from '../components/SiteHeader';
-import { ErrorNote } from '../components/ui';
+import { ErrorNote, Pranesimas } from '../components/ui';
 import { errorText } from '../lib/api';
 
 export default function SignInPage() {
@@ -28,6 +28,7 @@ export default function SignInPage() {
 
   return <><SiteHeader /><main className="sign-in-page"><section className="container login-wrap"><div><p className="section-kicker">Paskyra</p><h1>Prisijunkite prie<br /><em>savo paskyros.</em></h1><p>Čia rasite paslaugas, užsakymus ir svarbiausią informaciją vienoje vietoje.</p></div>
     <form className="login-form" onSubmit={submit}>
+      <Pranesimas />
       <label>El. paštas arba slapyvardis<input value={prisijungimas} onChange={e => setPrisijungimas(e.target.value)} placeholder="vardas@pastas.lt" autoComplete="username" required /></label>
       <label>Slaptažodis<input type="password" value={slaptazodis} onChange={e => setSlaptazodis(e.target.value)} placeholder="••••••••" autoComplete="current-password" required /></label>
       <ErrorNote error={error} />

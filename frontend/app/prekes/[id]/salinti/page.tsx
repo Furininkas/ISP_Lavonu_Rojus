@@ -2,11 +2,13 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { AppShell } from '../../../components/AppShell';
-import { ErrorNote, Loading, NotFoundPanel, SuccessPanel } from '../../../components/ui';
+import { ErrorNote, Loading, NotFoundPanel, SuccessPanel, suPranesimu } from '../../../components/ui';
 import { api, errorText, useLoad } from '../../../lib/api';
 import type { Preke } from '../../../lib/types';
+import { useRouter } from 'next/navigation';
 
 function Delete({ id }: { id: string }) {
+  const router = useRouter();
   const { data, loading } = useLoad<Preke>(`/prekes/${id}`);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -16,7 +18,7 @@ function Delete({ id }: { id: string }) {
   if (!data) return <NotFoundPanel text="Prekė nerasta" backHref="/prekes" backLabel="Į katalogą" />;
   const confirm = async () => {
     setBusy(true); setError(null);
-    try { await api(`/prekes/${id}`, { method: 'DELETE' }); setDone(true); }
+    try { await api(`/prekes/${id}`, { method: 'DELETE' }); router.push(suPranesimu('/pagrindinis', 'Prekė ištrinta.')); }
     catch (err) { setError(errorText(err)); setBusy(false); }
   };
   return <section className="screen-form"><p className="section-kicker">Prekės šalinimas</p><h1>Ar tikrai norite pašalinti prekę „{data.pavadinimas}“?</h1><p className="screen-intro">Šis veiksmas pašalins prekę iš katalogo.</p>

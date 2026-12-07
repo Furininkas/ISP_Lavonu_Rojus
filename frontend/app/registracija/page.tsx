@@ -3,12 +3,14 @@ import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 import { SiteFooter } from '../components/SiteFooter';
 import { SiteHeader } from '../components/SiteHeader';
-import { ErrorNote, SuccessPanel } from '../components/ui';
+import { ErrorNote, SuccessPanel, suPranesimu } from '../components/ui';
 import { api, errorText } from '../lib/api';
+import { useRouter } from 'next/navigation';
 
 const empty = { vardas: '', pavarde: '', elPastas: '', telefonoNr: '', slapyvardis: '', slaptazodis: '', pakartoti: '', tipas: 'Klientas', imonesPavadinimas: '' };
 
 export default function RegisterPage() {
+  const router = useRouter();
   const [f, setF] = useState(empty);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,7 +27,7 @@ export default function RegisterPage() {
         slapyvardis: f.slapyvardis || null, telefonoNr: f.telefonoNr || null, tipas: f.tipas,
         imonesPavadinimas: f.tipas === 'Tiekejas' ? f.imonesPavadinimas : null,
       } });
-      setDone(true);
+      router.push(suPranesimu('/prisijungti', 'Registracija sėkminga. Prisijunkite su savo duomenimis.'));
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
   };

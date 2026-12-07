@@ -10,7 +10,7 @@ import type { Saskaita } from '../../../lib/types';
 
 /**
  * Generuoti sąskaitą faktūrą: buyer data form → server validates and returns the invoice JSON →
- * rendered with the invoice template below; "Atsisiųsti PDF" uses the browser's Save-as-PDF print dialog.
+ * the server generates the invoice PDF from that JSON (template) and keeps it; the page shows a preview and the download.
  */
 function Invoice({ id }: { id: string }) {
   const { user } = useAuth();
@@ -43,7 +43,8 @@ function Invoice({ id }: { id: string }) {
     </div><ErrorNote error={error} /><button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Ruošiama…' : 'Parengti sąskaitą →'}</button></form></section>;
 
   return <section>
-    <div className="form-actions no-print" style={{ marginBottom: 20 }}><Link className="back-link" href={`/uzsakymai/${id}`}>← Grįžti į užsakymą</Link><button className="button button-primary" type="button" onClick={() => window.print()}>Atsisiųsti PDF</button></div>
+    <div className="form-actions no-print" style={{ marginBottom: 20 }}><Link className="back-link" href={`/uzsakymai/${id}`}>← Grįžti į užsakymą</Link><a className="button button-primary" href={`/api/uzsakymai/${id}/saskaita/pdf`} download>Atsisiųsti PDF</a><button className="button button-plain" type="button" onClick={() => setSf(null)}>Keisti pirkėjo duomenis</button></div>
+    <p className="notice notice-ok no-print">Sąskaita faktūra {sf.sfNumeris} sugeneruota. PDF failą galite atsisiųsti paspaudę „Atsisiųsti PDF“.</p>
     <article className="invoice">
       <h2>PVM sąskaita faktūra</h2><p>Serija ir Nr. <b>{sf.sfNumeris}</b> · Data {sf.data} · Apmokėti iki {sf.apmokejimoTerminas}</p>
       <div className="invoice-parties">

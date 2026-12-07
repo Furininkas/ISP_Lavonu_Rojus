@@ -18,6 +18,8 @@ public class AppDbContext : DbContext
     public DbSet<PrekesUzsakymas> PrekesUzsakymai => Set<PrekesUzsakymas>();
     public DbSet<SaskaitaFaktura> SaskaitosFaktura => Set<SaskaitaFaktura>();
     public DbSet<Marsrutas> Marsrutai => Set<Marsrutas>();
+    public DbSet<TvarkarascioFailas> TvarkarasciuFailai => Set<TvarkarascioFailas>();
+    public DbSet<TvarkarascioPaslauga> TvarkarasciuPaslaugos => Set<TvarkarascioPaslauga>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -25,5 +27,9 @@ public class AppDbContext : DbContext
         b.Entity<Uzsakymas>().Property(x => x.Busena).HasConversion<string>();
         b.Entity<Uzsakymas>().HasOne(x => x.Saskaita).WithOne(x => x.Uzsakymas)
             .HasForeignKey<SaskaitaFaktura>(x => x.UzsakymasId);
+        b.Entity<SaskaitaFaktura>().Property(x => x.Failas).HasMaxLength(200);
+        b.Entity<TvarkarascioFailas>().Property(x => x.Pavadinimas).HasMaxLength(200);
+        // removing an order line also removes it from old exports
+        b.Entity<TvarkarascioPaslauga>().HasOne(x => x.PaslaugosUzsakymas).WithMany().OnDelete(DeleteBehavior.Cascade);
     }
 }

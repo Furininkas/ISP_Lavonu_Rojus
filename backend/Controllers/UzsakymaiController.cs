@@ -13,7 +13,7 @@ namespace LavonuRojus.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/uzsakymai")]
-public class UzsakymaiController(AppDbContext db, UzsakymoSkaiciuokle skaiciuokle) : ControllerBase
+public class UzsakymaiController(AppDbContext db, UzsakymoSkaiciuokle skaiciuokle, IWebHostEnvironment env, ILogger<UzsakymaiController> log) : ControllerBase
 {
     IQueryable<Uzsakymas> SuEilutemis() => db.Uzsakymai
         .Include(u => u.Naudotojas).Include(u => u.Velionis).Include(u => u.Saskaita).Include(u => u.Marsrutai)
@@ -196,8 +196,35 @@ public class UzsakymaiController(AppDbContext db, UzsakymoSkaiciuokle skaiciuokl
             };
         }
         else u.Saskaita.ImonesKodas = kodas;
+
+        // prepare the invoice JSON, generate the PDF from the template and keep the file
+        var duomenys = SaskaitosView(u, dto);
+        try
+        {
+            var pdf = PdfDokumentai.Saskaita(duomenys);
+            var katalogas = Path.Combine(env.ContentRootPath, "App_Data", "saskaitos");
+            Directory.CreateDirectory(katalogas);
+            u.Saskaita.Failas = $"{u.Saskaita.SfNumeris}.pdf";
+            await System.IO.File.WriteAllBytesAsync(Path.Combine(katalogas, u.Saskaita.Failas), pdf);
+        }
+        catch (Exception e)
+        {
+            log.LogError(e, "Sąskaitos {Nr} PDF generavimas nepavyko", u.Saskaita.SfNumeris);
+            return StatusCode(500, new { klaida = "Nepavyko sugeneruoti sąskaitos faktūros PDF. Bandykite dar kartą." });
+        }
         await db.SaveChangesAsync();
-        return Ok(SaskaitosView(u, dto));
+        return Ok(duomenys);
+    }
+
+    /// <summary>Download the generated invoice PDF.</summary>
+    [HttpGet("{id:int}/saskaita/pdf")]
+    public async Task<IActionResult> SaskaitosPdf(int id)
+    {
+        var u = await (await Matomi(SuEilutemis())).FirstOrDefaultAsync(x => x.Id == id);
+        if (u?.Saskaita?.Failas == null) return NotFound(new { klaida = "Sąskaita dar neišrašyta." });
+        var kelias = Path.Combine(env.ContentRootPath, "App_Data", "saskaitos", u.Saskaita.Failas);
+        if (!System.IO.File.Exists(kelias)) return NotFound(new { klaida = "Sąskaitos failas nerastas – sugeneruokite sąskaitą iš naujo." });
+        return File(await System.IO.File.ReadAllBytesAsync(kelias), "application/pdf", u.Saskaita.Failas);
     }
 
     [HttpGet("{id:int}/saskaita")]
@@ -210,38 +237,54 @@ public class UzsakymaiController(AppDbContext db, UzsakymoSkaiciuokle skaiciuokl
     }
 
     /// <summary>The JSON the invoice template (frontend print view) is rendered from.</summary>
-    static object SaskaitosView(Uzsakymas u, PirkejoDuomenysDto pirkejas) => new
-    {
+    static SaskaitosDuomenys SaskaitosView(Uzsakymas u, PirkejoDuomenysDto pirkejas) => new(
         u.Saskaita!.SfNumeris, u.Saskaita.Data, u.Saskaita.ApmokejimoTerminas,
-        Pardavejas = new { Pavadinimas = "UAB „Lavonų rojus“", ImonesKodas = "300000000", PvmKodas = "LT100000000000", Adresas = "Kaunas, Lietuva", ElPastas = "info@lavonurojus.lt" },
-        Pirkejas = new { pirkejas.Vardas, pirkejas.ElPastas, pirkejas.Adresas, ImonesKodas = u.Saskaita.ImonesKodas },
-        UzsakymasId = u.Id, UzsakymoNumeris = Numeris(u),
-        Eilutes = u.Prekes.Select(p => new { Pavadinimas = p.Preke!.Pavadinimas, p.Kiekis, VienetoKaina = p.Preke.Kaina, p.Nuolaida, Suma = UzsakymoSkaiciuokle.EilutesSuma(p) })
-            .Concat(u.Paslaugos.Select(p => new { Pavadinimas = p.Paslauga!.Pavadinimas, p.Kiekis, p.VienetoKaina, p.Nuolaida, Suma = UzsakymoSkaiciuokle.EilutesSuma(p) })),
-        SumaBePvm = u.Suma - u.Pvm, u.Pvm, PvmTarifas = UzsakymoSkaiciuokle.PvmTarifas * 100, Viso = u.Suma,
-    };
+        new SaskaitosPardavejas("UAB „Lavonų rojus“", "300000000", "LT100000000000", "Kaunas, Lietuva", "info@lavonurojus.lt"),
+        new SaskaitosPirkejas(pirkejas.Vardas.Trim(), pirkejas.ElPastas.Trim(), pirkejas.Adresas.Trim(), string.IsNullOrEmpty(u.Saskaita.ImonesKodas) ? null : u.Saskaita.ImonesKodas),
+        u.Id, Numeris(u),
+        u.Prekes.OrderBy(p => p.Id).Select(p => new SaskaitosEilute(p.Preke!.Pavadinimas, p.Kiekis, p.Preke.Kaina, p.Nuolaida, UzsakymoSkaiciuokle.EilutesSuma(p)))
+            .Concat(u.Paslaugos.OrderBy(p => p.VykdymoData).Select(p => new SaskaitosEilute(p.Paslauga!.Pavadinimas, p.Kiekis, p.VienetoKaina, p.Nuolaida, UzsakymoSkaiciuokle.EilutesSuma(p))))
+            .ToList(),
+        u.Suma - u.Pvm, u.Pvm, UzsakymoSkaiciuokle.PvmTarifas * 100, u.Suma);
 
     // ---------- Optimizuoti užsakymo kainą ----------
 
-    [HttpGet("{id:int}/optimizavimas")]
-    public async Task<IActionResult> Optimizavimas(int id)
+    async Task<(Uzsakymas? u, IActionResult? klaida)> Optimizuojamas(int id)
     {
         var u = await SuEilutemis().FirstOrDefaultAsync(x => x.Id == id);
-        if (u == null) return NotFound(new { klaida = "Užsakymas nerastas." });
-        if (!GaliKeisti(u)) return Forbid();
-        return Ok(await skaiciuokle.Optimizuoti(u));
+        if (u == null) return (null, NotFound(new { klaida = "Užsakymas nerastas." }));
+        if (!GaliKeisti(u)) return (null, Forbid());
+        if (u.Busena != UzsakymoBusena.Naujas) return (null, Conflict(new { klaida = "Optimizuoti galima tik naujus užsakymus." }));
+        return (u, null);
     }
 
-    [HttpPost("{id:int}/optimizavimas")]
-    public async Task<IActionResult> TaikytiOptimizavima(int id, OptimizavimoTaikymasDto dto)
+    /// <summary>Optimizuoti užsakymo kainą, steps 1–2: the form (budget and categories).</summary>
+    [HttpGet("{id:int}/optimizavimas")]
+    public async Task<IActionResult> OptimizavimoForma(int id)
     {
-        var u = await SuEilutemis().FirstOrDefaultAsync(x => x.Id == id);
-        if (u == null) return NotFound(new { klaida = "Užsakymas nerastas." });
-        if (!GaliKeisti(u)) return Forbid();
-        if (u.Busena != UzsakymoBusena.Naujas) return Conflict(new { klaida = "Optimizuoti galima tik naujus užsakymus." });
-        try { await skaiciuokle.TaikytiPakeitimus(u, dto.Pakeitimai); }
+        var (u, klaida) = await Optimizuojamas(id);
+        return klaida ?? Ok(await skaiciuokle.Forma(u!));
+    }
+
+    /// <summary>Steps 3–12: check the data, build combinations within the budget, return two variants or the minimal sum.</summary>
+    [HttpPost("{id:int}/optimizavimas")]
+    public async Task<IActionResult> Optimizuoti(int id, OptimizavimoUzklausaDto dto)
+    {
+        var (u, klaida) = await Optimizuojamas(id);
+        if (klaida != null) return klaida;
+        try { return Ok(await skaiciuokle.Optimizuoti(u!, dto)); }
+        catch (UzsakymoKlaida e) { return BadRequest(new { klaida = e.Message }); }
+    }
+
+    /// <summary>Steps 9–10: put the chosen variant into the order.</summary>
+    [HttpPost("{id:int}/optimizavimas/taikyti")]
+    public async Task<IActionResult> TaikytiVarianta(int id, VariantoPasirinkimasDto dto)
+    {
+        var (u, klaida) = await Optimizuojamas(id);
+        if (klaida != null) return klaida;
+        try { await skaiciuokle.TaikytiVarianta(u!, dto); }
         catch (UzsakymoKlaida e) { return BadRequest(new { klaida = e.Message }); }
         await db.SaveChangesAsync();
-        return Ok(View(u));
+        return Ok(View(u!));
     }
 }

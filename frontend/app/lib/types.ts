@@ -54,11 +54,11 @@ export type Saskaita = {
   sumaBePvm: number; pvm: number; pvmTarifas: number; viso: number;
 };
 
-export type Pasiulymas = {
-  tipas: 'preke' | 'paslauga'; eilutesId: number; dabartinisId: number; dabartinis: string; dabartineKaina: number;
-  naujasId: number; naujas: string; naujaKaina: number; kiekis: number; sutaupoma: number;
-};
-export type Optimizavimas = { suma: number; biudzetas: number | null; galimaSuma: number; sutaupoma: number; biudzetasPasiektas: boolean; pasiulymai: Pasiulymas[] };
+export type KategorijosInfo = { pavadinimas: string; kiekis: number; nuoKainos: number; uzsakyme: boolean };
+export type OptimizavimoForma = { biudzetas: number | null; suma: number; prekiuKategorijos: KategorijosInfo[]; paslauguTipai: KategorijosInfo[] };
+export type VariantoEilute = { tipas: 'preke' | 'paslauga'; id: number; pavadinimas: string; kategorija: string; kaina: number; tiekejas: string | null };
+export type Variantas = { pavadinimas: string; suma: number; eilutes: VariantoEilute[] };
+export type OptimizavimoRezultatas = { rasta: boolean; biudzetas: number; minimaliSuma: number; variantai: Variantas[] };
 
 export type TvarkarascioIrasas = {
   data: string; laikas: string | null; paslauga: string; vieta: string | null; trukmeMin: number; velionis: string;

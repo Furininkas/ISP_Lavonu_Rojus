@@ -64,6 +64,37 @@ public class PriminimuServisas(AppDbContext db, ElPastoSiuntejas pastas, ILogger
         return kiek;
     }
 
+    /// <summary>Services suggested in every reminder: remembrance / decoration services first, then the cheapest active ones.</summary>
+    async Task<List<Paslauga>> Rekomenduojamos(CancellationToken ct)
+    {
+        var aktyvios = await db.Paslaugos.Include(p => p.Tiekejas).Where(p => p.Busena).ToListAsync(ct);
+        string[] tipai = ["Atminimas", "Dekoravimas", "Gėlės"];
+        return aktyvios.OrderBy(p => tipai.Contains(p.Tipas) ? 0 : 1).ThenBy(p => p.Kaina).Take(3).ToList();
+    }
+
+    /// <summary>The reminder e-mail: the date, information about the deceased and recommended services.</summary>
+    static string Laiskas(Priminimas p, List<Paslauga> rekomenduojamos)
+    {
+        var v = p.Velionis!;
+        var gyvenimas = v.GimimoData != null || v.MirtiesData != null
+            ? $" ({v.GimimoData?.ToString("yyyy-MM-dd") ?? "?"} – {v.MirtiesData?.ToString("yyyy-MM-dd") ?? "?"})" : "";
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Sveiki, {v.Naudotojas!.Vardas},").AppendLine();
+        if (!string.IsNullOrWhiteSpace(p.Tekstas)) sb.AppendLine(p.Tekstas).AppendLine();
+        sb.AppendLine($"Atminimo data: {p.AtminimoData:yyyy-MM-dd}");
+        sb.AppendLine($"Velionis: {v.Vardas} {v.Pavarde}{gyvenimas}");
+        if (v.LaidojimoData != null) sb.AppendLine($"Laidojimo data: {v.LaidojimoData:yyyy-MM-dd}");
+        if (rekomenduojamos.Count > 0)
+        {
+            sb.AppendLine().AppendLine("Rekomenduojamos paslaugos:");
+            foreach (var r in rekomenduojamos)
+                sb.AppendLine($"  • {r.Pavadinimas} – {r.Kaina:0.00} € ({r.Tiekejas?.Pavadinimas})");
+            sb.AppendLine("Užsisakyti galite svetainėje: http://localhost:3000/paslaugos");
+        }
+        sb.AppendLine().Append("– UAB „Lavonų rojus“");
+        return sb.ToString();
+    }
+
     public async Task<(int Issiusta, int Klaidos)> Siusti(CancellationToken ct = default)
     {
         var siandien = DateOnly.FromDateTime(DateTime.Today);
@@ -71,6 +102,7 @@ public class PriminimuServisas(AppDbContext db, ElPastoSiuntejas pastas, ILogger
             .Include(p => p.Velionis).ThenInclude(v => v!.Naudotojas)
             .Where(p => !p.Busena && p.AtminimoData >= siandien)
             .ToListAsync(ct);
+        var rekomenduojamos = await Rekomenduojamos(ct);
         int ok = 0, klaidos = 0;
         foreach (var p in neissiusti)
         {
@@ -86,8 +118,7 @@ public class PriminimuServisas(AppDbContext db, ElPastoSiuntejas pastas, ILogger
             {
                 try
                 {
-                    await pastas.Siusti(kam, $"Priminimas: {p.AtminimoPavadinimas}",
-                        $"{p.Tekstas}\n\nData: {p.AtminimoData:yyyy-MM-dd}\n\n– UAB „Lavonų rojus“");
+                    await pastas.Siusti(kam, $"Priminimas: {p.AtminimoPavadinimas}", Laiskas(p, rekomenduojamos));
                     issiusta = true;
                 }
                 catch (Exception ex)

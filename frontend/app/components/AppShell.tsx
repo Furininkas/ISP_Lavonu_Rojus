@@ -5,6 +5,7 @@ import type { Role } from '../lib/types';
 import { RequireAuth, useAuth } from './AuthState';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
+import { Pranesimas } from './ui';
 
 type Section = [label: string, href: string, roles?: Role[]];
 const sections: Section[] = [
@@ -32,7 +33,7 @@ export function AppShell({ children, auth = true, roles }: { children: React.Rea
     <SiteHeader />
     {user && <div className="app-bar"><nav className="container" aria-label="Sistemos navigacija">{visible.map(([label, href]) =>
       <Link href={href} key={href} className={pathname === href || (href !== '/pagrindinis' && pathname.startsWith(href + '/')) ? 'active' : undefined}>{label}</Link>)}</nav></div>}
-    <main className="app-main container">{auth ? <RequireAuth roles={roles}>{children}</RequireAuth> : children}</main>
+    <main className="app-main container"><Pranesimas />{auth ? <RequireAuth roles={roles}>{children}</RequireAuth> : children}</main>
     <SiteFooter />
   </>;
 }

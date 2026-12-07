@@ -322,6 +322,10 @@ namespace LavonuRojus.Migrations
                     b.Property<DateOnly>("Data")
                         .HasColumnType("date");
 
+                    b.Property<string>("Failas")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("ImonesKodas")
                         .IsRequired()
                         .HasColumnType("text");
@@ -373,6 +377,61 @@ namespace LavonuRojus.Migrations
                     b.HasIndex("NaudotojasId");
 
                     b.ToTable("Tiekejai");
+                });
+
+            modelBuilder.Entity("LavonuRojus.Models.TvarkarascioFailas", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<double>("Dydis")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("NaudotojasId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Pavadinimas")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("SukurimoData")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("Tipas")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NaudotojasId");
+
+                    b.ToTable("TvarkarasciuFailai");
+                });
+
+            modelBuilder.Entity("LavonuRojus.Models.TvarkarascioPaslauga", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("PaslaugosUzsakymasId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TvarkarascioFailasId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaslaugosUzsakymasId");
+
+                    b.HasIndex("TvarkarascioFailasId");
+
+                    b.ToTable("TvarkarasciuPaslaugos");
                 });
 
             modelBuilder.Entity("LavonuRojus.Models.Uzsakymas", b =>
@@ -554,6 +613,36 @@ namespace LavonuRojus.Migrations
                     b.Navigation("Naudotojas");
                 });
 
+            modelBuilder.Entity("LavonuRojus.Models.TvarkarascioFailas", b =>
+                {
+                    b.HasOne("LavonuRojus.Models.Naudotojas", "Naudotojas")
+                        .WithMany()
+                        .HasForeignKey("NaudotojasId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Naudotojas");
+                });
+
+            modelBuilder.Entity("LavonuRojus.Models.TvarkarascioPaslauga", b =>
+                {
+                    b.HasOne("LavonuRojus.Models.PaslaugosUzsakymas", "PaslaugosUzsakymas")
+                        .WithMany()
+                        .HasForeignKey("PaslaugosUzsakymasId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LavonuRojus.Models.TvarkarascioFailas", "TvarkarascioFailas")
+                        .WithMany("Paslaugos")
+                        .HasForeignKey("TvarkarascioFailasId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PaslaugosUzsakymas");
+
+                    b.Navigation("TvarkarascioFailas");
+                });
+
             modelBuilder.Entity("LavonuRojus.Models.Uzsakymas", b =>
                 {
                     b.HasOne("LavonuRojus.Models.Naudotojas", "Naudotojas")
@@ -596,6 +685,11 @@ namespace LavonuRojus.Migrations
                     b.Navigation("Paslaugos");
 
                     b.Navigation("Prekes");
+                });
+
+            modelBuilder.Entity("LavonuRojus.Models.TvarkarascioFailas", b =>
+                {
+                    b.Navigation("Paslaugos");
                 });
 
             modelBuilder.Entity("LavonuRojus.Models.Uzsakymas", b =>

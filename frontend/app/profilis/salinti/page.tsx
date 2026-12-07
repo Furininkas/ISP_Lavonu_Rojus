@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AppShell } from '../../components/AppShell';
 import { useAuth } from '../../components/AuthState';
-import { ErrorNote } from '../../components/ui';
+import { ErrorNote, suPranesimu } from '../../components/ui';
 import { api, errorText } from '../../lib/api';
 
 function DeleteProfile() {
@@ -14,7 +14,7 @@ function DeleteProfile() {
   const [busy, setBusy] = useState(false);
   const confirm = async () => {
     setBusy(true); setError(null);
-    try { await api('/profilis', { method: 'DELETE' }); setUser(null); router.push('/'); }
+    try { await api('/profilis', { method: 'DELETE' }); router.push(suPranesimu('/prisijungti', 'Jūsų profilis ištrintas.')); setUser(null); }
     catch (err) { setError(errorText(err)); setBusy(false); }
   };
   return <section className="screen-form"><Link className="back-link" href="/profilis">← Grįžti į profilį</Link><p className="section-kicker">Patvirtinimas</p><h1>Ištrinti profilį?</h1><p className="screen-intro">Šis veiksmas negrįžtamai pašalins paskyrą, jūsų artimųjų įrašus, užsakymų istoriją ir priminimus. Ar tikrai norite tęsti?</p>

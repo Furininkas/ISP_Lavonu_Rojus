@@ -16,4 +16,4 @@ function Stock({ id }: { id: string }) {
     <Link className="button button-primary export-button" href="/prekes">Grįžti į katalogą</Link></section>;
 }
 
-export default function StockPage({ params }: { params: { id: string } }) { return <AppShell roles={['Darbuotojas', 'Tiekejas']}><Stock id={params.id} /></AppShell>; }
+export default function StockPage({ params }: { params: { id: string } }) { return <AppShell><Stock id={params.id} /></AppShell>; }

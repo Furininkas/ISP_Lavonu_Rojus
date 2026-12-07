@@ -40,6 +40,22 @@ public class ProfilisController(AppDbContext db, IPasswordHasher<Naudotojas> has
         if (dto.GimimoData is { } g && g > DateOnly.FromDateTime(DateTime.Today))
             return BadRequest(new { klaida = "Gimimo data negali būti ateityje." });
 
+        // velionių duomenys (sequence diagram "Redaguoti profilį"): check all of them before saving anything
+        var velioniai = dto.Velioniai ?? [];
+        var mano = await db.Velioniai.Where(v => v.NaudotojasId == n.Id).ToDictionaryAsync(v => v.Id);
+        foreach (var v in velioniai)
+        {
+            if (v.Id is { } vid && !mano.ContainsKey(vid)) return BadRequest(new { klaida = "Velionis nerastas." });
+            if (VelioniaiController.Patikrinti(new VelionisDto(v.Vardas, v.Pavarde, v.GimimoData, v.MirtiesData, v.LaidojimoData)) is { } vk)
+                return BadRequest(new { klaida = $"{v.Vardas} {v.Pavarde}: {vk}".Trim() });
+        }
+        foreach (var v in velioniai)
+        {
+            var e = v.Id is { } vid ? mano[vid] : db.Velioniai.Add(new Velionis { NaudotojasId = n.Id }).Entity;
+            e.Vardas = v.Vardas.Trim(); e.Pavarde = v.Pavarde.Trim();
+            e.GimimoData = v.GimimoData; e.MirtiesData = v.MirtiesData; e.LaidojimoData = v.LaidojimoData;
+        }
+
         n.Vardas = dto.Vardas.Trim(); n.Pavarde = dto.Pavarde.Trim(); n.ElPastas = email; n.Slapyvardis = slapyvardis;
         n.TelefonoNr = dto.TelefonoNr; n.Adresas = dto.Adresas; n.GimimoData = dto.GimimoData;
         if (!string.IsNullOrEmpty(dto.NaujasSlaptazodis))

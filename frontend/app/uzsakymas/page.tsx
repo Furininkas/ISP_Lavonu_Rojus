@@ -88,7 +88,7 @@ function Checkout() {
         <label>Laidojimo data<input type="date" value={nv.laidojimoData} onChange={e => setNv({ ...nv, laidojimoData: e.target.value })} /></label>
       </div>}
       <h2>Prekės ir paslaugos</h2>
-      <OrderLinesEditor goods={goods} setGoods={setGoods} services={services} setServices={setServices} allowAdd />
+      <OrderLinesEditor goods={goods} setGoods={setGoods} services={services} setServices={setServices} allowAdd biudzetas={biudzetas ? Number(biudzetas) : null} />
       <div className="form-grid">
         <label>Biudžetas, € <span className="hint">(nebūtina – naudojamas kainos optimizavimui)</span><input type="number" min={0} step="0.01" value={biudzetas} onChange={e => setBiudzetas(e.target.value)} /></label>
         <label className="full">Pastabos<textarea value={pastabos} onChange={e => setPastabos(e.target.value)} /></label>

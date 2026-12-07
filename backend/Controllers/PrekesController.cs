@@ -48,7 +48,7 @@ public class PrekesController(AppDbContext db, UzsakymoSkaiciuokle skaiciuokle, 
     }
 
     /// <summary>Skaičiuoti prekės likutį – stock minus quantities reserved by open orders.</summary>
-    [Authorize(Roles = $"{Roles.Darbuotojas},{Roles.Tiekejas}")]
+    [Authorize] // any signed-in Naudotojas (Klientas, Darbuotojas, Tiekėjas)
     [HttpGet("{id:int}/likutis")]
     public async Task<IActionResult> Likutis(int id)
     {

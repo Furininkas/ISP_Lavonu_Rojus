@@ -11,7 +11,10 @@ public record PrisijungimasDto(string Prisijungimas, string Slaptazodis);
 
 public record ProfilisDto(
     string Vardas, string Pavarde, string ElPastas, string? Slapyvardis, string? TelefonoNr,
-    string? Adresas, DateOnly? GimimoData, string? NaujasSlaptazodis);
+    string? Adresas, DateOnly? GimimoData, string? NaujasSlaptazodis, List<ProfilioVelionisDto>? Velioniai = null);
+
+/// <summary>A deceased person edited together with the profile (Redaguoti profilį); Id == null adds a new one.</summary>
+public record ProfilioVelionisDto(int? Id, string Vardas, string Pavarde, DateOnly? GimimoData, DateOnly? MirtiesData, DateOnly? LaidojimoData);
 
 public record NaudotojasView(
     int Id, string Vardas, string Pavarde, string Slapyvardis, string ElPastas, string? TelefonoNr,
@@ -53,9 +56,11 @@ public record BusenaDto(UzsakymoBusena Busena);
 
 public record PirkejoDuomenysDto(string Vardas, string ElPastas, string Adresas, string? ImonesKodas);
 
-public record PakeitimasDto(string Tipas, int EilutesId, int NaujasId);
+/// <summary>Optimizuoti užsakymo kainą, step 3: budget plus the chosen goods categories / service types.</summary>
+public record OptimizavimoUzklausaDto(decimal? Biudzetas, List<string>? PrekiuKategorijos, List<string>? PaslauguTipai);
 
-public record OptimizavimoTaikymasDto(List<PakeitimasDto> Pakeitimai);
+/// <summary>Step 9: the variant the client picked (one item per chosen category).</summary>
+public record VariantoPasirinkimasDto(decimal? Biudzetas, List<int> Prekes, List<int> Paslaugos);
 
 // ---- route ----
 public record MarsrutoUzklausaDto(int? UzsakymasId, List<string> Vietos);

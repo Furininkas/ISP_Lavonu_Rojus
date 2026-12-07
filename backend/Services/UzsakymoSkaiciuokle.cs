@@ -94,77 +94,140 @@ public class UzsakymoSkaiciuokle(AppDbContext db)
         u.Pvm = Math.Round(u.Suma * PvmTarifas / (1 + PvmTarifas), 2);
     }
 
-    public record Pasiulymas(string Tipas, int EilutesId, int DabartinisId, string Dabartinis, decimal DabartineKaina,
-        int NaujasId, string Naujas, decimal NaujaKaina, int Kiekis, decimal Sutaupoma);
+    // ---------------- Optimizuoti užsakymo kainą ----------------
 
-    public record OptimizavimoRezultatas(decimal Suma, decimal? Biudzetas, decimal GalimaSuma, decimal Sutaupoma,
-        bool BiudzetasPasiektas, List<Pasiulymas> Pasiulymai);
+    public record KategorijosInfo(string Pavadinimas, int Kiekis, decimal NuoKainos, bool Uzsakyme);
+    public record OptimizavimoForma(decimal? Biudzetas, decimal Suma, List<KategorijosInfo> PrekiuKategorijos, List<KategorijosInfo> PaslauguTipai);
+    public record VariantoEilute(string Tipas, int Id, string Pavadinimas, string Kategorija, decimal Kaina, string? Tiekejas);
+    public record Variantas(string Pavadinimas, decimal Suma, List<VariantoEilute> Eilutes);
+    public record OptimizavimoRezultatas(bool Rasta, decimal Biudzetas, decimal MinimaliSuma, List<Variantas> Variantai);
 
-    /// <summary>
-    /// Suggests cheaper alternatives in the same goods category / service type.
-    /// With a budget: greedily takes the biggest savings until the total fits.
-    /// </summary>
-    public async Task<OptimizavimoRezultatas> Optimizuoti(Uzsakymas u)
+    /// <summary>Goods with at least one free unit (this order's own reservation not counted), grouped by category.</summary>
+    async Task<Dictionary<string, List<VariantoEilute>>> PrekiuGrupes(Uzsakymas u)
     {
-        var visos = new List<Pasiulymas>();
-        var rezervuota = await Rezervuota(await db.Prekes.Select(p => p.Id).ToListAsync(), u.Id);
-        var prekes = await db.Prekes.ToListAsync();
-        foreach (var e in u.Prekes)
-        {
-            var alt = prekes
-                .Where(p => p.Id != e.PrekeId && p.Kategorija == e.Preke!.Kategorija && p.Kaina < e.Preke.Kaina
-                            && p.Likutis - rezervuota.GetValueOrDefault(p.Id) >= e.Kiekis)
-                .OrderBy(p => p.Kaina).FirstOrDefault();
-            if (alt != null)
-                visos.Add(new Pasiulymas("preke", e.Id, e.PrekeId, e.Preke!.Pavadinimas, e.Preke.Kaina, alt.Id,
-                    alt.Pavadinimas, alt.Kaina, e.Kiekis, (e.Preke.Kaina - alt.Kaina) * e.Kiekis));
-        }
-
-        var paslaugos = await db.Paslaugos.Where(p => p.Busena).ToListAsync();
-        foreach (var e in u.Paslaugos)
-        {
-            var alt = paslaugos
-                .Where(p => p.Id != e.PaslaugaId && p.Tipas == e.Paslauga!.Tipas && p.Kaina < e.VienetoKaina)
-                .OrderBy(p => p.Kaina).FirstOrDefault();
-            if (alt != null)
-                visos.Add(new Pasiulymas("paslauga", e.Id, e.PaslaugaId, e.Paslauga!.Pavadinimas, e.VienetoKaina,
-                    alt.Id, alt.Pavadinimas, alt.Kaina, e.Kiekis, (e.VienetoKaina - alt.Kaina) * e.Kiekis));
-        }
-
-        visos = visos.OrderByDescending(p => p.Sutaupoma).ToList();
-        var pasirinkti = new List<Pasiulymas>();
-        var suma = u.Suma;
-        foreach (var p in visos)
-        {
-            if (u.Biudzetas is { } b && suma <= b) break;
-            pasirinkti.Add(p);
-            suma -= p.Sutaupoma;
-        }
-        var pasiekta = u.Biudzetas is not { } biud || suma <= biud;
-        return new OptimizavimoRezultatas(u.Suma, u.Biudzetas, suma, u.Suma - suma, pasiekta, pasirinkti);
+        var prekes = await db.Prekes.Include(p => p.Tiekejas).Where(p => p.Kategorija != null).ToListAsync();
+        var rez = await Rezervuota(prekes.Select(p => p.Id), u.Id == 0 ? null : u.Id);
+        return prekes.Where(p => p.Likutis - rez.GetValueOrDefault(p.Id) >= 1)
+            .GroupBy(p => p.Kategorija!)
+            .ToDictionary(g => g.Key, g => g.Select(p => new VariantoEilute("preke", p.Id, p.Pavadinimas, g.Key, p.Kaina, p.Tiekejas?.Pavadinimas))
+                .OrderBy(e => e.Kaina).ToList());
     }
 
-    public async Task TaikytiPakeitimus(Uzsakymas u, List<PakeitimasDto> pakeitimai)
+    /// <summary>Active services grouped by service type.</summary>
+    async Task<Dictionary<string, List<VariantoEilute>>> PaslauguGrupes() =>
+        (await db.Paslaugos.Include(p => p.Tiekejas).Where(p => p.Busena && p.Tipas != null).ToListAsync())
+            .GroupBy(p => p.Tipas!)
+            .ToDictionary(g => g.Key, g => g.Select(p => new VariantoEilute("paslauga", p.Id, p.Pavadinimas, g.Key, p.Kaina, p.Tiekejas?.Pavadinimas))
+                .OrderBy(e => e.Kaina).ToList());
+
+    /// <summary>Steps 1–2: data for the optimisation form (categories, with the ones already in the order pre-ticked).</summary>
+    public async Task<OptimizavimoForma> Forma(Uzsakymas u)
     {
-        foreach (var k in pakeitimai)
+        var prekiuKat = u.Prekes.Select(p => p.Preke!.Kategorija).ToHashSet();
+        var paslTipai = u.Paslaugos.Select(p => p.Paslauga!.Tipas).ToHashSet();
+        static List<KategorijosInfo> Info(Dictionary<string, List<VariantoEilute>> g, HashSet<string?> uzsakyme) =>
+            g.OrderBy(x => x.Key).Select(x => new KategorijosInfo(x.Key, x.Value.Count, x.Value[0].Kaina, uzsakyme.Contains(x.Key))).ToList();
+        return new OptimizavimoForma(u.Biudzetas, u.Suma, Info(await PrekiuGrupes(u), prekiuKat), Info(await PaslauguGrupes(), paslTipai));
+    }
+
+    /// <summary>
+    /// Steps 3–12. Checks the input, gets the items of every chosen category, then builds combinations
+    /// (one item per category) whose sum fits the budget. Found: two variants – the cheapest one and the one
+    /// that uses the budget best. Not found: the minimal possible sum for the chosen categories.
+    /// </summary>
+    public async Task<OptimizavimoRezultatas> Optimizuoti(Uzsakymas u, OptimizavimoUzklausaDto dto)
+    {
+        var kategorijos = (dto.PrekiuKategorijos ?? []).Distinct().ToList();
+        var tipai = (dto.PaslauguTipai ?? []).Distinct().ToList();
+        if (dto.Biudzetas is not > 0 || kategorijos.Count + tipai.Count == 0)
+            throw new UzsakymoKlaida("Neteisingi duomenys: biudžetas turi būti didesnis už 0 ir turi būti pasirinkta bent viena kategorija.");
+        var biudzetas = dto.Biudzetas.Value;
+
+        // loop: for every chosen category get its goods / services
+        var prekiuGrupes = await PrekiuGrupes(u);
+        var paslauguGrupes = await PaslauguGrupes();
+        var grupes = new List<List<VariantoEilute>>();
+        foreach (var k in kategorijos)
+            grupes.Add(prekiuGrupes.GetValueOrDefault(k) ?? throw new UzsakymoKlaida($"Kategorijoje „{k}“ šiuo metu nėra prieinamų prekių."));
+        foreach (var t in tipai)
+            grupes.Add(paslauguGrupes.GetValueOrDefault(t) ?? throw new UzsakymoKlaida($"Paslaugų tipo „{t}“ paslaugų šiuo metu nėra."));
+
+        // the cheapest combination is the cheapest item of every category (lists are sorted by price)
+        var pigiausias = grupes.Select(g => g[0]).ToList();
+        var minimali = pigiausias.Sum(e => e.Kaina);
+        if (minimali > biudzetas)
+            return new OptimizavimoRezultatas(false, biudzetas, minimali, [new Variantas("Minimalios sumos variantas", minimali, pigiausias)]);
+
+        // combinations with sum <= budget: depth-first, pruned with the minimal price of the remaining categories
+        var likusiuMin = new decimal[grupes.Count + 1];
+        for (var i = grupes.Count - 1; i >= 0; i--) likusiuMin[i] = likusiuMin[i + 1] + grupes[i][0].Kaina;
+        List<VariantoEilute>? geriausias = null;
+        var geriausiaSuma = -1m;
+        var dabartinis = new VariantoEilute[grupes.Count];
+        var perziureta = 0;
+        void Derinti(int i, decimal suma)
         {
-            if (k.Tipas == "preke")
+            if (perziureta > 200_000 || geriausiaSuma == biudzetas) return;
+            if (i == grupes.Count)
             {
-                var e = u.Prekes.FirstOrDefault(x => x.Id == k.EilutesId) ?? throw new UzsakymoKlaida("Eilutė nerasta.");
-                var naujas = await db.Prekes.FindAsync(k.NaujasId) ?? throw new UzsakymoKlaida("Prekė nerasta.");
-                var laisva = naujas.Likutis - (await Rezervuota([naujas.Id], u.Id)).GetValueOrDefault(naujas.Id);
-                if (laisva < e.Kiekis) throw new UzsakymoKlaida($"Prekės „{naujas.Pavadinimas}“ likutis nepakankamas.");
-                e.PrekeId = naujas.Id; e.Preke = naujas;
+                perziureta++;
+                if (suma > geriausiaSuma) { geriausiaSuma = suma; geriausias = dabartinis.ToList(); }
+                return;
             }
-            else if (k.Tipas == "paslauga")
+            for (var j = grupes[i].Count - 1; j >= 0; j--) // most expensive first: good sums are found early
             {
-                var e = u.Paslaugos.FirstOrDefault(x => x.Id == k.EilutesId) ?? throw new UzsakymoKlaida("Eilutė nerasta.");
-                var naujas = await db.Paslaugos.FindAsync(k.NaujasId) ?? throw new UzsakymoKlaida("Paslauga nerasta.");
-                e.PaslaugaId = naujas.Id; e.Paslauga = naujas; e.VienetoKaina = naujas.Kaina;
-                e.Vieta = naujas.Vieta ?? e.Vieta;
+                var e = grupes[i][j];
+                if (suma + e.Kaina + likusiuMin[i + 1] > biudzetas) continue;
+                dabartinis[i] = e;
+                Derinti(i + 1, suma + e.Kaina);
             }
-            else throw new UzsakymoKlaida("Nežinomas pakeitimo tipas.");
         }
+        Derinti(0, 0);
+
+        var variantai = new List<Variantas> { new("Ekonomiškiausias variantas", minimali, pigiausias) };
+        if (geriausias != null && geriausiaSuma > minimali)
+            variantai.Add(new Variantas("Geriausiai išnaudojantis biudžetą", geriausiaSuma, geriausias));
+        return new OptimizavimoRezultatas(true, biudzetas, minimali, variantai);
+    }
+
+    /// <summary>
+    /// Steps 9–10: puts the chosen variant into the order. Lines of the chosen categories are replaced by the
+    /// variant's items (quantity 1); a replaced service keeps its date, time and place. Other lines stay.
+    /// </summary>
+    public async Task TaikytiVarianta(Uzsakymas u, VariantoPasirinkimasDto dto)
+    {
+        if (dto.Prekes.Count + dto.Paslaugos.Count == 0) throw new UzsakymoKlaida("Variantas tuščias.");
+        var prekes = await db.Prekes.Where(p => dto.Prekes.Contains(p.Id)).ToListAsync();
+        var paslaugos = await db.Paslaugos.Where(p => dto.Paslaugos.Contains(p.Id) && p.Busena).ToListAsync();
+        if (prekes.Count != dto.Prekes.Distinct().Count() || paslaugos.Count != dto.Paslaugos.Distinct().Count())
+            throw new UzsakymoKlaida("Varianto prekė arba paslauga nebeprieinama. Optimizuokite iš naujo.");
+        var rez = await Rezervuota(prekes.Select(p => p.Id), u.Id);
+        foreach (var p in prekes.Where(p => p.Likutis - rez.GetValueOrDefault(p.Id) < 1))
+            throw new UzsakymoKlaida($"Prekės „{p.Pavadinimas}“ likutis pasibaigė. Optimizuokite iš naujo.");
+
+        var kategorijos = prekes.Select(p => p.Kategorija).ToHashSet();
+        var senos = u.Prekes.Where(e => kategorijos.Contains(e.Preke!.Kategorija)).ToList();
+        db.PrekesUzsakymai.RemoveRange(senos);
+        u.Prekes.RemoveAll(senos.Contains);
+        u.Prekes.AddRange(prekes.Select(p => new PrekesUzsakymas { PrekeId = p.Id, Preke = p, Kiekis = 1 }));
+
+        var siandien = DateOnly.FromDateTime(DateTime.Today);
+        var numatytaData = u.Velionis?.LaidojimoData is { } ld && ld >= siandien ? ld
+            : u.Paslaugos.Where(e => e.VykdymoData >= siandien).Select(e => (DateOnly?)e.VykdymoData).Min() ?? siandien.AddDays(1);
+        foreach (var p in paslaugos)
+        {
+            var seni = u.Paslaugos.Where(e => e.Paslauga!.Tipas == p.Tipas).ToList();
+            var pirmas = seni.OrderBy(e => e.VykdymoData).FirstOrDefault();
+            db.PaslaugosUzsakymai.RemoveRange(seni);
+            u.Paslaugos.RemoveAll(seni.Contains);
+            u.Paslaugos.Add(new PaslaugosUzsakymas
+            {
+                PaslaugaId = p.Id, Paslauga = p, Kiekis = 1, VienetoKaina = p.Kaina,
+                VykdymoData = pirmas != null && pirmas.VykdymoData >= siandien ? pirmas.VykdymoData : numatytaData,
+                PradziosLaikas = pirmas?.PradziosLaikas, Vieta = p.Vieta ?? pirmas?.Vieta,
+            });
+        }
+        u.Biudzetas = dto.Biudzetas;
         Perskaiciuoti(u);
     }
 }
