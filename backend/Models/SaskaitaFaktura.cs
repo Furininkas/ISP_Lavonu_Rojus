@@ -7,6 +7,8 @@ public class SaskaitaFaktura
     public DateOnly ApmokejimoTerminas { get; set; }
     public string ImonesKodas { get; set; } = "";
     public string SfNumeris { get; set; } = "";
+    /// <summary>File name of the generated invoice PDF (App_Data/saskaitos).</summary>
+    public string? Failas { get; set; }
 
     public int UzsakymasId { get; set; }
     public Uzsakymas? Uzsakymas { get; set; }

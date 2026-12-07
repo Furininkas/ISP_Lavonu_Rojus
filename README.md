@@ -4,6 +4,45 @@ Backend: ASP.NET Core Web API (.NET 8, C#), EF Core, PostgreSQL.
 Frontend: Next.js + TypeScript.
 MVC: Model = `backend/Models`, Controller = `backend/Controllers`, View = `frontend/app`.
 
+## Demo accounts
+
+On first start the backend fills an empty database with demo data (`backend/Data/DbSeeder.cs`).
+All demo accounts use the password **`Demo1234!`**:
+
+| Role | Login |
+|------|-------|
+| Klientas (client) | `klientas@lavonurojus.lt` |
+| Darbuotojas (employee / admin) | `darbuotojas@lavonurojus.lt` |
+| Tiekėjas (supplier „UAB Ramybės sodas“) | `tiekejas@lavonurojus.lt` |
+
+To start over with fresh demo data: `docker compose down -v`, then `docker compose up -d` and `dotnet run`.
+
+## How it fits together
+
+- The browser only talks to Next.js (`localhost:3000`). Requests to `/api/*` and `/uploads/*` are proxied to the
+  backend (`frontend/next.config.js`), so the login cookie works without CORS setup.
+- Login uses an ASP.NET cookie (`lr_auth`); passwords are hashed (PBKDF2). Endpoints are protected by role
+  (`[Authorize(Roles = ...)]`), and pages check the role too (`AppShell roles={[...]}`).
+- `frontend/app/lib/api.ts` – `api()` / `useLoad()` helpers; errors from the backend come back as `{ "klaida": "..." }`.
+
+| Area (use cases) | Backend | Frontend pages |
+|------------------|---------|----------------|
+| Registruotis, prisijungti, atsijungti, profilis | `AuthController`, `ProfilisController` | `/registracija`, `/prisijungti`, `/profilis/*` |
+| Prekės: peržiūra, paieška, CRUD, likutis, nuotrauka | `PrekesController` | `/prekes/*` |
+| Paslaugos: peržiūra, kūrimas keliomis, redagavimas, šalinimas | `PaslaugosController` | `/paslaugos/*` |
+| Užsakymai: kūrimas, peržiūra, redagavimas, atšaukimas | `UzsakymaiController`, `Services/UzsakymoSkaiciuokle.cs` | `/krepselis`, `/uzsakymas`, `/uzsakymai/*` |
+| Sąskaita faktūra | `UzsakymaiController` (`/saskaita`) | `/uzsakymai/[id]/saskaita` (PDF = browser print) |
+| Užsakymo kainos optimizavimas | `UzsakymoSkaiciuokle.Optimizuoti` | `/uzsakymai/[id]/optimizavimas` |
+| Tvarkaraštis: peržiūra, eksportas (Excel / PDF) | `TvarkarastisController`, `Services/XlsxRasytojas.cs` | `/tvarkarastis/*` |
+| Palaikų transportavimo maršrutas | `MarsrutasController`, `Services/ZemelapioTiekejas.cs` | `/marsrutas` |
+| Priminimų generavimas ir siuntimas | `Services/PriminimuServisas.cs` (daily timer), `PriminimaiController` | `/paskyra/priminimai` |
+| Suvestinės, naudotojų administravimas | `SuvestineController` | `/paskyra`, `/tiekejas`, `/administravimas` |
+
+**External services.** The route planner uses the free public OpenStreetMap services (Nominatim for addresses,
+OSRM for driving routes), so it needs internet access. Reminder e-mails are written as `.eml` files to
+`backend/App_Data/laiskai/` unless an SMTP server is configured under `Smtp` in `appsettings.json`
+(put real credentials in `appsettings.Development.json`, which is not committed).
+
 ---
 
 # Part 1: Every day
@@ -98,7 +137,7 @@ Only needed if you edit something in `backend/Models/`.
    dotnet ef migrations add NameOfYourChange
    ```
 4. Start the backend (`dotnet run`). The table updates itself.
-5. Commit and push **immediately**, including the new files in `backend/Data/Migrations/`.
+5. Commit and push **immediately**, including the new files in `backend/Migrations/`.
 6. If you get a conflict in Migrations: delete your migration with `dotnet ef migrations remove`, run `git pull`, and create it again.
 
 When a teammate added a migration, you just `git pull` and `dotnet run`. The database updates itself.
